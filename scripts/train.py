@@ -2,8 +2,12 @@
 
   python scripts/train.py --model mobilenetv3_large_100 --epochs 10
 Saves models/<model>.pt (best val F1) and models/<model>.onnx.
+--balance-sources weights the loss so every source has the same pothole share as the whole training set,
+so a camera's look can't stand in for "pothole" (BharatPotHole is 35% potholes, RDD2022 13-14%).
+--upweight slovak=10 makes each photo of that source count 10x in the loss (for small sources, e.g. 66 night frames).
 """
 import argparse, csv, json, time
+from collections import Counter
 from pathlib import Path
 
 import timm
@@ -20,24 +24,32 @@ MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 
 class Images(Dataset):
-    def __init__(self, split, tf):
+    def __init__(self, split, tf, balance_sources=False, upweight=None):
         with open(ROOT / "data/manifest.csv") as f:
             self.rows = [r for r in csv.DictReader(f) if r["split"] == split]
         self.tf = tf
+        # weight = overall share of the label / its share within the photo's source (all 1.0 when not balancing)
+        n, per_source = Counter(r["label"] for r in self.rows), Counter((r["source"], r["label"]) for r in self.rows)
+        size = Counter(r["source"] for r in self.rows)
+        self.weights = [(n[r["label"]] / len(self.rows)) / (per_source[r["source"], r["label"]] / size[r["source"]])
+                        if balance_sources else 1.0 for r in self.rows]
+        if upweight:
+            source, factor = upweight.split("=")
+            self.weights = [w * float(factor) if r["source"] == source else w for w, r in zip(self.weights, self.rows)]
 
     def __len__(self):
         return len(self.rows)
 
     def __getitem__(self, i):
         r = self.rows[i]
-        return self.tf(Image.open(ROOT / r["path"]).convert("RGB")), CLASSES.index(r["label"])
+        return self.tf(Image.open(ROOT / r["path"]).convert("RGB")), CLASSES.index(r["label"]), self.weights[i]
 
 
 def evaluate(model, loader, device):
     model.eval()
     ys, ps = [], []
     with torch.no_grad():
-        for x, y in loader:
+        for x, y, _ in loader:
             ps += model(x.to(device)).argmax(1).cpu().tolist()
             ys += y.tolist()
     acc = sum(int(a == b) for a, b in zip(ys, ps)) / len(ys)
@@ -51,6 +63,8 @@ def main():
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--name", help="output file name in models/ (default: the model name)")
+    ap.add_argument("--balance-sources", action="store_true", help="same pothole share for every source (see top)")
+    ap.add_argument("--upweight", metavar="SOURCE=FACTOR", help="count this source's photos FACTOR times in the loss")
     a = ap.parse_args()
     a.name = a.name or a.model
 
@@ -66,13 +80,13 @@ def main():
         T.ToTensor(), T.Normalize(MEAN, STD),
     ])
     eval_tf = T.Compose([T.Resize((a.size, a.size)), T.ToTensor(), T.Normalize(MEAN, STD)])
-    train = DataLoader(Images("train", train_tf), batch_size=32, shuffle=True, num_workers=4, persistent_workers=True)
+    train = DataLoader(Images("train", train_tf, a.balance_sources, a.upweight), batch_size=32, shuffle=True, num_workers=4, persistent_workers=True)
     val = DataLoader(Images("val", eval_tf), batch_size=64, num_workers=4, persistent_workers=True)
 
     model = timm.create_model(a.model, pretrained=True, num_classes=2).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.05)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * len(train))
-    loss_fn = nn.CrossEntropyLoss(label_smoothing=0.1)
+    loss_fn = nn.CrossEntropyLoss(label_smoothing=0.1, reduction="none")
 
     out = ROOT / "models"
     out.mkdir(exist_ok=True)
@@ -80,9 +94,9 @@ def main():
     for ep in range(1, a.epochs + 1):
         model.train()
         t0, total = time.time(), 0.0
-        for x, y in train:
+        for x, y, w in train:
             x, y = x.to(device), y.to(device)
-            loss = loss_fn(model(x), y)
+            loss = (loss_fn(model(x), y) * w.to(device, torch.float32)).mean()
             opt.zero_grad()
             loss.backward()
             opt.step()

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pothole classifier: what we built</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+  :root { --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --line:#e4e3df; --blue:#2a78d6; --soft:#f3f2ee; --good:#0b7a3e; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.45; margin: 0; background: #fff; }
+  h1 { font-size: 26pt; line-height: 1.15; margin: 0 0 6mm; letter-spacing: -0.01em; }
+  h2 { font-size: 16pt; margin: 0 0 3mm; padding-top: 1mm; letter-spacing: -0.005em; }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.6mm; }
+  ul { margin: 0 0 3mm; padding-left: 5mm; }
+  li { margin-bottom: 1.2mm; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .eyebrow { font-size: 9pt; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2mm; }
+  .lead { font-size: 12.5pt; color: var(--ink2); margin-bottom: 7mm; }
+  .box { background: var(--soft); border-radius: 6px; padding: 4mm 5mm; margin: 3mm 0 4mm; }
+  .box h3 { margin-top: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 4mm 0 6mm; }
+  .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 3.5mm 4mm; }
+  .kpi b { display: block; font-size: 20pt; line-height: 1.1; margin-bottom: 1mm; }
+  .kpi span { color: var(--ink2); font-size: 9pt; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.3pt; }
+  th, td { text-align: left; padding: 1.6mm 2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink2); font-weight: 600; border-bottom: 1.5px solid var(--ink2); }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  figure { margin: 3mm 0 4mm; }
+  figure img { width: 100%; display: block; border-radius: 3px; }
+  figcaption { font-size: 8.8pt; color: var(--ink2); margin-top: 1.5mm; }
+  .note { font-size: 9pt; color: var(--ink2); }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 600; padding: 0.4mm 2mm; border-radius: 10px; margin-right: 1.5mm; vertical-align: 1px; }
+  .tag.ok { background: #dff3e6; color: var(--good); }
+  .tag.no { background: #fbe4e2; color: var(--bad); }
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 3mm 0 2mm; }
+  .flow .st { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 2.5mm 3mm; font-size: 9pt; background: #fff; }
+  .flow .st b { display: block; font-size: 9.8pt; margin-bottom: 0.8mm; }
+  .flow .ar { width: 7mm; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13pt; }
+  .flow .st.hi { border-color: var(--blue); }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .step { display: grid; grid-template-columns: 22mm 1fr; gap: 3mm; border-bottom: 1px solid var(--line); padding: 2mm 0; font-size: 9.6pt; }
+  .step .d { color: var(--ink2); font-weight: 600; }
+  .avoid { break-inside: avoid; }
+  .footer-note { margin-top: 6mm; font-size: 8.5pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- 1. Cover and one-page summary -->
+<section class="page">
+  <div class="eyebrow">Project report · 7 to 17 November 2026</div>
+  <h1>Pothole classifier:<br>what we built, what we learned</h1>
+  <p class="lead">An open-source model that looks at a road photo or a dashcam frame and says <b>pothole</b> or <b>no pothole</b>. It runs fully offline on an ordinary laptop, so no image ever leaves the machine. It's meant for government road-maintenance use in India.</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>0.91</b><span>AUC on 4,008 unseen test photos (1.0 = perfect, 0.5 = coin flip)</span></div>
+    <div class="kpi"><b>86%</b><span>of potholes caught from vehicle cameras, with 14.5 false alarms per 100 normal frames</span></div>
+    <div class="kpi"><b>7 ms</b><span>per photo on a laptop CPU; 16 MB model; works offline</span></div>
+    <div class="kpi"><b>389 / 389</b><span>Pune street potholes flagged (phone photos it never trained on)</span></div>
+    <div class="kpi"><b>6</b><span>open datasets combined: 25,601 photos after cleaning</span></div>
+    <div class="kpi"><b>v1 → v4</b><span>four model versions in 8 days; v4 is the current default</span></div>
+  </div>
+
+  <div class="box">
+    <h3>The story in five lines</h3>
+    <ul>
+      <li><b>7 Nov:</b> built v1 in a day. 89.5% accurate on its test photos and far better than big general AI models.</li>
+      <li><b>11 Nov:</b> tested it on Indian roads for the first time. It failed (27% accuracy, a coin flip), because Indian potholes look tiny from a vehicle. We retrained it with Indian photos (v2): 89%.</li>
+      <li><b>11 Nov:</b> added a second model that draws a box around each pothole, for vehicle cameras.</li>
+      <li><b>13–14 Nov:</b> added Japanese roads (v3) and real Indian dashcam video (v4). The dashcam video is now the hardest case.</li>
+      <li><b>14–17 Nov:</b> five experiments to fix dashcam false alarms and night photos. None beat v4, but each told us why.</li>
+    </ul>
+  </div>
+
+  <div class="box" style="background:#fff;border:1px solid var(--line)">
+    <h3>Where we are today (17 Nov)</h3>
+    <p style="margin:0">v4 is the default and is public on GitHub (github.com/yashwatwani/pothole-classifier). Its two clear weak spots are <b>tiny potholes in dashcam video</b> (many false alarms, and the box model can't see them) and <b>night</b> (no usable real night data yet). The next step is a box model built for small objects, then a field test on our own drive video.</p>
+  </div>
+</section>
+
+<!-- 2. How it works + glossary -->
+<section class="page">
+  <h2>How it works</h2>
+  <p>There are two ways the tool gets used, and they behave differently:</p>
+  <h3>Handheld: someone photographs a pothole with a phone</h3>
+  <div class="flow">
+    <div class="st"><b>Photo</b>A citizen or inspector takes a picture</div><div class="ar">→</div>
+    <div class="st hi"><b>Classifier</b>Looks at the whole photo and gives a score from 0 to 1 (7 ms)</div><div class="ar">→</div>
+    <div class="st"><b>Cutoff 0.032</b>Score above the cutoff = pothole. Set low on purpose: rejecting a real report is worse than a false alarm</div>
+  </div>
+  <h3>Vehicle: a dashcam or a phone mounted in a car or bus</h3>
+  <div class="flow">
+    <div class="st"><b>Frame</b>A photo, or video sampled at 2 frames a second</div><div class="ar">→</div>
+    <div class="st hi"><b>Classifier</b>Whole-frame score (7 ms)</div><div class="ar">+</div>
+    <div class="st hi"><b>Box detector</b>Finds each pothole and draws a box around it (about 90 ms)</div><div class="ar">→</div>
+    <div class="st"><b>Take the higher score</b>Above 0.318 = pothole. Video frames close together become one "pothole event" with a timestamp</div>
+  </div>
+  <p class="note">The classifier is a MobileNetV3 (a small image model built for phones). The box detector is a Faster R-CNN. Both are open source, and both are trained by us on open data.</p>
+
+  <h2 style="margin-top:7mm">Words used in this report</h2>
+  <table>
+    <tr><th style="width:30%">Term</th><th>What it means here</th></tr>
+    <tr><td><b>AUC</b></td><td>How well the model ranks pothole photos above normal ones, without picking a cutoff. <b>1.0 = perfect, 0.5 = coin flip.</b> Our main yardstick for comparing models.</td></tr>
+    <tr><td><b>Caught (recall)</b></td><td>Of all the real potholes, the share the model flagged.</td></tr>
+    <tr><td><b>False alarms per 100</b></td><td>Out of 100 photos with no pothole, how many the model wrongly flags.</td></tr>
+    <tr><td><b>Cutoff</b></td><td>The score above which we say "pothole". Lower cutoff = more potholes caught, but more false alarms. We pick it on the validation set (below).</td></tr>
+    <tr><td><b>Train / validation / test</b></td><td>Photos the model learns from / photos used to tune cutoffs / photos it never sees until the final score. Every number in this report is on <b>test</b> photos.</td></tr>
+    <tr><td><b>Classifier vs detector</b></td><td>The classifier says yes or no for the whole photo. The detector says <i>where</i>: it draws a box around each pothole.</td></tr>
+    <tr><td><b>v1, v2, v3, v4, v5</b></td><td>Versions of the classifier. Each is the same recipe trained on more or different data.</td></tr>
+  </table>
+</section>
+
+<!-- 3. Timeline -->
+<section class="page">
+  <h2>Timeline</h2>
+  <div class="step"><div class="d">7 Nov</div><div><b>v1 built in one day</b> from 3 open datasets (South African dashcam, mixed handheld, Kerala). 89.5% accuracy on 607 unseen photos, 3.4 ms per photo, 16 MB. Compared with three other AI models; ours won clearly. Added a command-line tool, a local web API and a gallery page.</div></div>
+  <div class="step"><div class="d">11 Nov</div><div><b>Published on GitHub</b> (MIT licence), with a script that downloads all the data so anyone can rebuild it.</div></div>
+  <div class="step"><div class="d">11 Nov</div><div><b>First Indian test: v1 failed.</b> On 1,163 Indian vehicle-camera photos: 27% accuracy, AUC 0.47. It flagged almost every Indian road as a pothole.</div></div>
+  <div class="step"><div class="d">11 Nov</div><div><b>v2: retrained with 7,706 Indian photos</b>, gentler cropping and higher resolution. Indian accuracy 27% → 89% (AUC 0.47 → 0.87). Added handheld and vehicle modes, video support and robustness tests.</div></div>
+  <div class="step"><div class="d">11 Nov</div><div><b>Box detector added</b> for vehicle cameras. Combined with the classifier, Indian potholes caught went from 59% to 68% at about the same false-alarm rate.</div></div>
+  <div class="step"><div class="d">12 Nov</div><div><b>Trained the detector longer:</b> no better (validation 0.450 vs 0.465). Lesson: more of the same doesn't help; we need different data or a different setup.</div></div>
+  <div class="step"><div class="d">13–14 Nov</div><div><b>Searched for more data.</b> Checked 10+ sources for licence and quality. Added RDD2022 Japan (10,506 photos) and 389 Pune phone photos (test only). Rejected several (see "Experiments that didn't work").</div></div>
+  <div class="step"><div class="d">14 Nov</div><div><b>v3 = v2 + Japan.</b> Japanese roads AUC 0.61 → 0.94; nothing else got worse. Pune: 99.7% caught. Detector retrained on India + Japan.</div></div>
+  <div class="step"><div class="d">14 Nov</div><div><b>v4 = v3 + BharatPotHole</b> (real Indian dashcam video). v3 was a coin flip on it (0.475); v4: 0.776. Detector retraining on it failed: the potholes are too small. <b>v4 made the default and pushed.</b></div></div>
+  <div class="step"><div class="d">14 Nov</div><div><b>Tried the "two frames in a row" rule</b> for video, to cut false alarms. Too small a gain; not added.</div></div>
+  <div class="step"><div class="d">15 Nov</div><div><b>v5: balanced the data sources.</b> Confirmed why dashcam false alarms happen, but overall no better. v4 kept.</div></div>
+  <div class="step"><div class="d">17 Nov</div><div><b>Checked the "night/rain" dataset (MWPD).</b> It isn't night data: mostly daytime web photos with edits. Not usable for a night test.</div></div>
+
+  <figure style="margin-top:6mm">
+    <img src="img/versions.png">
+    <figcaption>AUC of each classifier version on each kind of road (test photos). Every jump comes from adding that kind of data: Indian photos in v2, Japanese in v3, dashcam video in v4.</figcaption>
+  </figure>
+</section>
+
+<!-- 4. Data -->
+<section class="page">
+  <h2>The data</h2>
+  <p>All the data is open and its licence was checked. Near-duplicate photos are removed so no photo sits in both training and test. The final split is <b>17,491 train / 4,102 validation / 4,008 test</b>, plus <b>389 Pune photos</b> used only for testing. Each time we added a dataset, the earlier test photos stayed in the test set, so old and new numbers compare fairly.</p>
+  <figure>
+    <img src="img/sources.jpg">
+    <figcaption>One pothole photo from each source. Handheld photos are close-ups; vehicle photos show the whole road, where a pothole can be a few pixels wide.</figcaption>
+  </figure>
+  <table>
+    <tr><th>Source</th><th>Camera</th><th>What</th><th>Licence</th></tr>
+    <tr><td>MIIA (South Africa)</td><td>vehicle</td><td>4,026 dashcam images</td><td>Apache-2.0</td></tr>
+    <tr><td>RDD2022 India</td><td>vehicle</td><td>7,706 road photos with pothole boxes</td><td>CC BY-SA 4.0</td></tr>
+    <tr><td>RDD2022 Japan</td><td>vehicle</td><td>10,506 road photos with pothole boxes</td><td>CC BY-SA 4.0</td></tr>
+    <tr><td>BharatPotHole</td><td>vehicle</td><td>Indian dashcam video frames with boxes; 4,219 unique frames after cleaning</td><td>CC BY-SA 4.0</td></tr>
+    <tr><td>taroii</td><td>handheld</td><td>437 mixed images</td><td>not stated</td></tr>
+    <tr><td>Kerala (Arpitraj01)</td><td>handheld</td><td>~490 images from 50 km of Kerala roads</td><td>MIT</td></tr>
+    <tr><td>QR4Change Pune</td><td>handheld</td><td>389 pothole phone photos (test only)</td><td>CC BY 4.0</td></tr>
+  </table>
+  <p class="note"><b>Cleaning BharatPotHole:</b> its published split put frames from the same video in both train and test (89 of 93 test videos), which would inflate the score. We re-split it by whole video. Its frames had also been squashed to a square, so we restored them to 16:9.</p>
+</section>
+
+<!-- 5. v1 and why it failed in India -->
+<section class="page">
+  <h2>Step 1: the first model, and why it failed in India</h2>
+  <p><span class="tag ok">7 Nov</span>v1 scored <b>89.5% accuracy</b> on 607 unseen photos. Three ready-made AI models on the same photos: a ready-made pothole model 65.4%, Clef-flash 9B 61.1%, Google SigLIP 58.2%. Ours was also the fastest: 3.4 ms per photo, versus about 515 ms for Clef-flash.</p>
+  <p><span class="tag no">11 Nov</span>But only 17 of those 607 photos were Indian. On <b>1,163 Indian vehicle-camera photos</b>, v1 scored <b>27% accuracy, AUC 0.47</b>: worse than a coin flip. It called almost every Indian road a pothole.</p>
+  <figure>
+    <img src="img/v1_fail.jpg">
+    <figcaption>Indian test photos with no pothole. v1 was almost certain each one had a pothole (score near 1.0); v4 correctly gives them about 0.03. To a model trained on smooth foreign roads, a dusty Indian road looks like damage.</figcaption>
+  </figure>
+  <h3>Why: Indian potholes are tiny from a vehicle</h3>
+  <p>The typical Indian pothole covers about <b>1.5% of the frame</b>. v1 had learned "rough-looking road = pothole" from close-ups and smooth roads. Indian roads look rough everywhere, and the actual pothole is a small patch.</p>
+  <h3>The fix: v2 (11 Nov)</h3>
+  <ul>
+    <li>Trained with <b>7,706 Indian photos</b> from RDD2022.</li>
+    <li>Gentler random cropping in training, so small potholes aren't cut out of "pothole" photos.</li>
+    <li>Higher resolution: 384 pixels instead of 224, so small potholes keep more detail.</li>
+    <li>Random rotation and blur, for sideways and shaky phone photos.</li>
+  </ul>
+  <p>Result: Indian accuracy <b>27% → 89%</b> (AUC 0.47 → 0.87). Still 7.5 ms per photo.</p>
+  <div class="box"><b>Lesson:</b> a high score on the wrong test set means little. The 89.5% was true but didn't apply to Indian roads. We stopped quoting it after 11 Nov.</div>
+</section>
+
+<!-- 6. Detector -->
+<section class="page">
+  <h2>Step 2: a second model that draws boxes</h2>
+  <p>Looking photo by photo, v2's misses and false alarms looked just like its successes. This suggested it partly learns "what a bad Indian road scene looks like" rather than finding the pothole itself. So we built a <b>detector</b> that has to point at the pothole: it draws a box around each one. It was trained on the boxes that RDD2022's annotators drew.</p>
+  <figure>
+    <img src="img/detector.jpg">
+    <figcaption>Test photos the detector never saw. <b style="color:#00a000">Green</b> = pothole marked by the dataset's annotators, <b style="color:#c9a400">yellow</b> = our detector's box (drawn slightly larger so both show). These are photos where it found the pothole; overall it boxes about a third of Indian potholes and half of Japanese ones.</figcaption>
+  </figure>
+  <table class="avoid">
+    <tr><th>Box score cutoff</th><th class="n">India: potholes boxed (of 201)</th><th class="n">Japan: potholes boxed (of 332)</th><th class="n">Wrong boxes per 100 clean photos (India / Japan)</th></tr>
+    <tr><td>0.3</td><td class="n">82 (41%)</td><td class="n">174 (52%)</td><td class="n">8.0 / 4.5</td></tr>
+    <tr><td>0.5</td><td class="n">65 (32%)</td><td class="n">155 (47%)</td><td class="n">5.6 / 2.4</td></tr>
+    <tr><td>0.7</td><td class="n">55 (27%)</td><td class="n">129 (39%)</td><td class="n">3.3 / 1.1</td></tr>
+  </table>
+  <p>On its own the detector misses many potholes. But in vehicle mode we use <b>whichever model is more confident</b>, and the two make different mistakes. That combination ranks vehicle photos better than the classifier alone (AUC 0.929 vs 0.917; Japan 0.959 vs 0.933). It also gives the user a box showing <i>where</i> the pothole is, and video mode saves each pothole event's frame with the box drawn.</p>
+  <p class="note">Things we learned building it: training longer (24 passes instead of 14) scored lower, and one oversized training step once turned the whole model to garbage (NaN). A standard cap on step size ("gradient clipping") fixed that.</p>
+</section>
+
+<!-- 7. v3 and v4 -->
+<section class="page">
+  <h2>Steps 3 and 4: Japan, Pune and Indian dashcam video</h2>
+  <h3>v3: + 10,506 Japanese road photos (14 Nov)</h3>
+  <p>Japanese roads went from AUC <b>0.61 → 0.94</b>, and nothing else got worse (Indian photos 0.872 → 0.876). On <b>389 Pune phone photos</b> it had never seen, it flagged 99.7% (v2: 94.6%). That set only has potholes, so it measures catch rate, not false alarms.</p>
+  <h3>v4: + real Indian dashcam video, BharatPotHole (14 Nov)</h3>
+  <p>This is the footage closest to what a city bus or municipal vehicle would record. v3 had never seen it and was a coin flip on it (AUC 0.475). v4, trained on 2,804 of its frames, scores <b>0.776</b>, and still flags all 389 Pune photos. The cost: a slight dip on the earlier test photos (Indian photos 0.876 → 0.875).</p>
+  <figure>
+    <img src="img/bharat_boxes.jpg" style="width:66%;margin:0 auto">
+    <figcaption>BharatPotHole dashcam frames. <b style="color:#d00">Red boxes</b> = potholes marked by the dataset's annotators. Most are tiny: at the detector's input size the median pothole is 24 × 11 pixels, and 70% are under 16 pixels tall.</figcaption>
+  </figure>
+  <div class="box"><b>Why the box detector can't help here:</b> it only looks for objects 32 pixels and larger, and these potholes are smaller than that. It found 0 of 494 dashcam potholes. Retraining it on these frames gave 3 of 494, and only 29 of 500 even on frames it had trained on. So we kept the India + Japan detector. Fixing this needs a detector set up for small objects, which is the next step.</div>
+</section>
+
+<!-- 8. Current performance -->
+<section class="page">
+  <h2>How v4 performs today</h2>
+  <h3>Vehicle mode (classifier + detector), on test photos</h3>
+  <figure>
+    <img src="img/vehicle.png" style="width:90%;margin:0 auto">
+    <figcaption>The cutoff is set on validation photos to catch about 85% of potholes. Japan is the easiest case; Indian dashcam video has the most false alarms. Its "normal" frames come from the same pothole-filled videos, which makes it a hard test.</figcaption>
+  </figure>
+  <table class="avoid">
+    <tr><th>Camera</th><th>Cutoff</th><th class="n">Potholes caught</th><th class="n">Alerts that are real</th><th class="n">False alarms per 100</th></tr>
+    <tr><td>Handheld (phone)</td><td>0.032</td><td class="n">85%</td><td class="n">78%</td><td class="n">47*</td></tr>
+    <tr><td>Vehicle, all</td><td>0.318</td><td class="n">86%</td><td class="n">59%</td><td class="n">14.5</td></tr>
+    <tr><td>Vehicle, Indian photos</td><td>0.318</td><td class="n">73%</td><td class="n">44%</td><td class="n">13.5</td></tr>
+    <tr><td>Vehicle, Indian dashcam video</td><td>0.318</td><td class="n">79%</td><td class="n">43%</td><td class="n">42</td></tr>
+    <tr><td>Vehicle, Japanese photos</td><td>0.318</td><td class="n">89%</td><td class="n">65%</td><td class="n">7.2</td></tr>
+  </table>
+  <p class="note">* Measured on only 30 pothole-free handheld test photos, so it's uncertain. The handheld cutoff is aggressive on purpose: a reviewer can dismiss a false alarm, but a rejected citizen report is lost.</p>
+  <h3>Tough conditions (vehicle photos, v3 → v4)</h3>
+  <figure>
+    <img src="img/robust.png" style="width:82%;margin:0 auto">
+    <figcaption>We degraded the test photos on purpose and re-scored them. v4 is better in every condition. "Fake night" (darkened plus noise) is still the weakest, because we have no real night photos to train on.</figcaption>
+  </figure>
+</section>
+
+<!-- 9. Comparison -->
+<section class="page">
+  <h2>Compared with other AI models</h2>
+  <p>Same test photos, same scoring. The other models weren't trained on our data: two are general-purpose AI models asked "is there a pothole?", and one is a ready-made pothole model downloaded from Hugging Face.</p>
+  <figure>
+    <img src="img/compare.png">
+    <figcaption>AUC (1.0 = perfect; dashed line = coin flip). On Indian vehicle photos every other model is near or below a coin flip. *Clef-flash was scored on the earlier 1,770-photo test set; on Indian photos it caught only 3% of potholes.</figcaption>
+  </figure>
+  <table class="avoid">
+    <tr><th>Model</th><th class="n">Size / where it runs</th><th class="n">Time per photo</th></tr>
+    <tr><td><b>Ours v4</b></td><td class="n">16 MB, laptop CPU, offline</td><td class="n"><b>7 ms</b></td></tr>
+    <tr><td>Google SigLIP (general AI)</td><td class="n">needs a GPU</td><td class="n">32 ms</td></tr>
+    <tr><td>Clef-flash 9B (general AI)</td><td class="n">9 billion parameters, GPU</td><td class="n">~515 ms</td></tr>
+  </table>
+  <div class="box"><b>Takeaway:</b> a small model trained on the right roads beats big general models by a wide margin, and is about 70× faster than Clef-flash. The deciding factor was the data, not the model size.</div>
+</section>
+
+<!-- 10. Experiments that didn't work -->
+<section class="page">
+  <h2>Experiments that didn't work, and what they taught us</h2>
+  <h3>1. "A pothole must show in two frames in a row" (14 Nov)</h3>
+  <p>The idea: a real pothole stays in view across video frames, while a false alarm flickers. On 24 dashcam test clips, false alerts went 28 → 21, but potholes caught also dropped, 50 → 49 of 58. That's too small to trust, so it wasn't added. The reason it didn't help: <b>the false alarms don't flicker.</b> They are clean highway frames scored high for many frames in a row.</p>
+  <figure>
+    <img src="img/bharat_false_alarms.jpg" style="width:78%;margin:0 auto">
+    <figcaption style="text-align:center">Dashcam frames with no pothole that v4 scored highest (its scores shown). Mostly clean, smooth highway.</figcaption>
+  </figure>
+</section>
+
+<section class="page">
+  <h3 style="margin-top:0">2. v5: give every source the same pothole share (15 Nov)</h3>
+  <p><b>The suspicion:</b> 35% of BharatPotHole's training frames contain potholes, compared with 13–14% for the other road sets. So the model may have learned "this dashcam's look = more likely a pothole". We retrained with every source weighted to the same pothole share.</p>
+  <p><b>The suspicion was right:</b> on clean dashcam frames the median score halved (0.249 → 0.126), and dashcam AUC rose from 0.776 to 0.822. <b>But overall it wasn't better.</b> The errors moved from the dashcam video to the Indian and Japanese photos:</p>
+  <figure>
+    <img src="img/v5.png" style="width:85%;margin:0 auto">
+    <figcaption>Vehicle-mode false alarms per 100 normal frames, v4 vs v5. Dashcam false alarms fell by a third, but they rose elsewhere; overall AUC was flat (0.929 vs 0.927). v4 stays the default.</figcaption>
+  </figure>
+  <h3>3. Training the box detector longer (12 Nov), and on dashcam video (14 Nov)</h3>
+  <p>Longer training scored lower. Dashcam boxes weren't learned at all, because the potholes are smaller than anything the detector looks for. Both point to the same fix: a detector set up for small objects.</p>
+  <h3>4. Looking for night data (13–17 Nov)</h3>
+  <p>Every open "night" set we found failed a check. One's licence forbids commercial use. In the "multi-weather" set, the night photos are daytime photos darkened by software. Today we measured MWPD: 2,799 files, but only <b>751 distinct photos</b> (the rest are edited copies), every one contains a pothole, and they are <b>no darker than our normal data</b> (typical brightness 124 vs 106 for ours, out of 255).</p>
+  <figure>
+    <img src="img/mwpd_sheet.jpg" style="width:58%;margin:0 auto">
+    <figcaption style="text-align:center">Random MWPD photos: mostly daytime web photos, with rotations, black borders, grey copies and stock watermarks added. Not usable as a night test.</figcaption>
+  </figure>
+</section>
+
+<!-- 11. Status and next steps -->
+<section class="page">
+  <h2>Where we are, and what's next</h2>
+  <h3>Done and public</h3>
+  <ul>
+    <li>v4 classifier + box detector, offline, 7 ms (classifier) / ~90 ms (detector) per photo on a laptop CPU.</li>
+    <li>A command-line tool for photos, folders and video, plus a local web API, which returns boxes for vehicle frames.</li>
+    <li>A full, reproducible pipeline: one script downloads the data, others train, test and compare. Every test photo's score is saved.</li>
+    <li>A public gallery page with every test photo and the model's verdict.</li>
+    <li>Code on GitHub under the MIT licence.</li>
+  </ul>
+  <h3>Known weak spots</h3>
+  <table>
+    <tr><th style="width:32%">Weak spot</th><th>Size of the problem</th></tr>
+    <tr><td><b>Tiny potholes in dashcam video</b></td><td>42 false alarms per 100 normal dashcam frames; the box detector finds almost none of these potholes.</td></tr>
+    <tr><td><b>Night and low light</b></td><td>Vehicle AUC 0.74 on fake-night photos (0.92 clean). We have no usable real night data yet.</td></tr>
+    <tr><td><b>Indian false alarms</b></td><td>13.5 per 100 normal Indian photos at the default cutoff. Catching 90% would mean flagging 33 per 100.</td></tr>
+    <tr><td><b>Few handheld test photos</b></td><td>89, of which 30 are pothole-free, so handheld false-alarm numbers are uncertain.</td></tr>
+    <tr><td><b>Heavy video compression</b></td><td>Vehicle AUC drops to 0.84 at very low JPEG quality.</td></tr>
+  </table>
+  <h3>Next steps, in order</h3>
+  <ol>
+    <li><b>A box detector built for small potholes</b> (smaller search boxes, bigger input image, or cutting each frame into tiles). Overnight training. It targets both dashcam problems: tiny potholes, and false alarms from judging the whole frame.</li>
+    <li><b>A field test on our own drive video:</b> a few minutes of dashcam or phone footage from Pune. It would be our first real-world check outside public datasets.</li>
+    <li><b>Real night data:</b> record some ourselves, or find a set with a usable licence.</li>
+    <li><b>Tidy-up:</b> decide whether to keep the v5 "balance sources" training option as an experiment switch.</li>
+  </ol>
+  <p class="footer-note">All numbers are measured on held-out test photos. Sources: the repository's README.md, results/RESULTS.md and the daily progress log. Report generated 17 Nov 2026.</p>
+</section>
+
+</body>
+</html>

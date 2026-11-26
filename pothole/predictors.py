@@ -90,16 +90,18 @@ def load_yolo(repo="keremberke/yolov8n-pothole-segmentation"):
     return predict, "auto (ultralytics)", f"Off-the-shelf detector {repo}, AGPL-3.0 (ultralytics)"
 
 
-def load_detector(device="cpu"):
+def load_detector(device="cpu", name=None):
     """Box detector used as a photo classifier: P(pothole) = its most confident box (0 if none)."""
     from pothole import detector
 
-    detect = detector.load(device)
+    detect = detector.load(device, name)
 
     def predict(img):
         boxes = detect(img)
         return boxes[0][0] if boxes else 0.0
 
+    if name:
+        return predict, device, f"Ours: Faster R-CNN MobileNetV3 detector {name} (models/{name}.train.json); photo score = top box"
     return predict, device, "Ours: Faster R-CNN MobileNetV3 detector, trained on RDD2022 India and Japan boxes; photo score = top box"
 
 
@@ -142,8 +144,14 @@ LOADERS = {
     "v2-384": lambda: load_ours("v2-mnv3-384", 384),
     "v3-384": lambda: load_ours("v3-mnv3-384", 384),  # + RDD2022 Japan
     "v4-384": lambda: load_ours("v4-mnv3-384", 384),  # + BharatPotHole
+    "v5-384": lambda: load_ours("v5-mnv3-384", 384),  # v4 data, same pothole share per source
+    "v6-384": lambda: load_ours("v6-mnv3-384", 384),  # + Slovak night frames (one driving direction)
+    "v7-384": lambda: load_ours("v7-mnv3-384", 384),  # + plain-road night frames from a YouTube drive
+    "v8-384": lambda: load_ours("v8-mnv3-384", 384),  # + plain-road and pothole night frames from that drive
+    "v9-384": lambda: load_ours("v9-mnv3-384", 384),  # v4 data with BharatPotHole pothole labels cleaned by eye
     "v1-effnet": lambda: load_ours("efficientnet_b0", 256),
     "detector": load_detector,
+    "det-small": lambda: load_detector(name="det-small"),  # 1280 px, 16 px anchors, + BharatPotHole boxes
     "siglip-zeroshot": load_siglip,
     "hf-resnet50": load_hf_resnet50,
     "yolov8n-pothole": load_yolo,

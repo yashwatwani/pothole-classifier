@@ -5,6 +5,7 @@ Faster R-CNN with a MobileNetV3-Large FPN backbone (torchvision, BSD licence, CO
 Uses the same train/val/test photos as data/manifest.csv (after de-duplication) at 720 px, with
 RDD2022's D40 pothole boxes. Photos without potholes are kept as negatives. BharatPotHole is left out: its
 potholes are mostly smaller than this detector's smallest anchor box (32 px), and training on it didn't help.
+For small potholes: --size 1280 --small-anchors --with-bharat --name det-small (anchors from 16 px).
 Saves models/det-frcnn-mnv3.pth (best validation box AP) and a training log. To ship it, save a
 half-precision copy as models/det-frcnn-mnv3.fp16.pth (what pothole/detector.py loads).
 """
@@ -76,8 +77,8 @@ def pothole_boxes(label_path, w, h):
 
 
 class Potholes(torch.utils.data.Dataset):
-    def __init__(self, split, train=False):
-        self.rows, self.train = box_rows(split, ("rdd_india", "rdd_japan")), train
+    def __init__(self, split, train=False, sources=("rdd_india", "rdd_japan")):
+        self.rows, self.train = box_rows(split, sources), train
         self.jitter = ColorJitter(0.3, 0.3, 0.3, 0.05)
 
     def __len__(self):
@@ -122,8 +123,8 @@ def average_precision(dets, gts, iou=0.5):
 
 
 @torch.no_grad()
-def evaluate(model, loader, device):
-    """Box AP@0.5 and per-photo top score (for photo-level AUC)."""
+def evaluate(model, loader, device, groups=None):
+    """Box AP@0.5 and per-photo top score (for photo-level AUC). groups: {name: set of photo indices} -> AP per group too."""
     model.eval()
     dets, gts, photo = [], {}, []
     k = 0
@@ -135,6 +136,10 @@ def evaluate(model, loader, device):
                 dets.append((float(s), k, b))
             photo.append((int(len(t["boxes"]) > 0), float(out["scores"].max()) if len(out["scores"]) else 0.0))
             k += 1
+    if groups:
+        by_group = {g: average_precision([d for d in dets if d[1] in ids], {k: v for k, v in gts.items() if k in ids})
+                    for g, ids in groups.items()}
+        return average_precision(dets, gts), photo, by_group
     return average_precision(dets, gts), photo
 
 
@@ -147,18 +152,26 @@ def main():
     ap.add_argument("--epochs", type=int, default=14)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--lr", type=float, default=0.02)
+    ap.add_argument("--size", type=int, default=720, help="input size (longest side)")
+    ap.add_argument("--small-anchors", action="store_true", help="anchor boxes from 16 px instead of 32 px")
+    ap.add_argument("--with-bharat", action="store_true", help="also train on BharatPotHole dashcam boxes")
+    ap.add_argument("--name", default="det-frcnn-mnv3", help="saves models/<name>.pth and .train.json")
     a = ap.parse_args()
+    sources = ("rdd_india", "rdd_japan", "bharat") if a.with_bharat else ("rdd_india", "rdd_japan")
 
     from pothole.metrics import auc
 
     torch.manual_seed(0)
     random.seed(0)
     device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
-    train = torch.utils.data.DataLoader(Potholes("train", train=True), batch_size=a.batch, shuffle=True,
+    train = torch.utils.data.DataLoader(Potholes("train", train=True, sources=sources), batch_size=a.batch, shuffle=True,
                                         num_workers=4, collate_fn=collate, persistent_workers=True)
-    val = torch.utils.data.DataLoader(Potholes("val"), batch_size=8, num_workers=4, collate_fn=collate,
+    val_set = Potholes("val", sources=sources)
+    groups = {"rdd": {i for i, (p, _) in enumerate(val_set.rows) if "bharatpothole" not in p.parts}}
+    groups["bharat"] = set(range(len(val_set.rows))) - groups["rdd"]
+    val = torch.utils.data.DataLoader(val_set, batch_size=8, num_workers=4, collate_fn=collate,
                                       persistent_workers=True)
-    model = build_model().to(device)
+    model = build_model(size=a.size, small_anchors=a.small_anchors).to(device)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.SGD(params, lr=a.lr, momentum=0.9, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.epochs * len(train), pct_start=0.1)
@@ -177,15 +190,17 @@ def main():
             opt.step()
             sched.step()
             total += float(loss)
-        box_ap, photo = evaluate(model, val, device)
+        box_ap, photo, by_group = evaluate(model, val, device, groups)
         photo_auc = auc([y for y, _ in photo], [s for _, s in photo])
-        history.append({"epoch": ep, "loss": total / len(train), "val_box_ap50": box_ap, "val_photo_auc": photo_auc})
-        print(f"epoch {ep:2d}  loss {total / len(train):.3f}  val box AP@0.5 {box_ap:.3f}  photo AUC {photo_auc:.3f}  ({time.time() - t0:.0f}s)", flush=True)
+        history.append({"epoch": ep, "loss": total / len(train), "val_box_ap50": box_ap, "val_photo_auc": photo_auc,
+                        **{f"val_box_ap50_{g}": v for g, v in by_group.items()}})
+        per = "  ".join(f"{g} {v:.3f}" for g, v in by_group.items() if groups[g])
+        print(f"epoch {ep:2d}  loss {total / len(train):.3f}  val box AP@0.5 {box_ap:.3f} ({per})  photo AUC {photo_auc:.3f}  ({time.time() - t0:.0f}s)", flush=True)
         if box_ap > best:
             best = box_ap
-            torch.save(model.state_dict(), ROOT / "models/det-frcnn-mnv3.pth")
-    (ROOT / "models/det-frcnn-mnv3.train.json").write_text(json.dumps({"best_val_box_ap50": best, "history": history}, indent=2))
-    print(f"best val box AP@0.5 {best:.3f} -> models/det-frcnn-mnv3.pth")
+            torch.save(model.state_dict(), ROOT / f"models/{a.name}.pth")
+    (ROOT / f"models/{a.name}.train.json").write_text(json.dumps({"best_val_box_ap50": best, "args": vars(a), "history": history}, indent=2))
+    print(f"best val box AP@0.5 {best:.3f} -> models/{a.name}.pth")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,56 @@
+{
+  "rule": "max(classifier, detector)",
+  "chosen_on": "val",
+  "target_recall": 0.85,
+  "cutoff": 0.3428,
+  "test": {
+    "india_classifier_only": {
+      "auc": 0.875,
+      "caught": 0.758,
+      "alerts_real": 0.43,
+      "false_alarms_per_100_normal": 14.8
+    },
+    "india_combined": {
+      "auc": 0.886,
+      "caught": 0.752,
+      "alerts_real": 0.452,
+      "false_alarms_per_100_normal": 13.4
+    },
+    "india_bharat_classifier_only": {
+      "auc": 0.776,
+      "caught": 0.811,
+      "alerts_real": 0.399,
+      "false_alarms_per_100_normal": 47.9
+    },
+    "india_bharat_combined": {
+      "auc": 0.779,
+      "caught": 0.761,
+      "alerts_real": 0.436,
+      "false_alarms_per_100_normal": 38.6
+    },
+    "japan_classifier_only": {
+      "auc": 0.933,
+      "caught": 0.783,
+      "alerts_real": 0.64,
+      "false_alarms_per_100_normal": 6.5
+    },
+    "japan_combined": {
+      "auc": 0.961,
+      "caught": 0.889,
+      "alerts_real": 0.7,
+      "false_alarms_per_100_normal": 5.7
+    },
+    "all_vehicle_classifier_only": {
+      "auc": 0.917,
+      "caught": 0.844,
+      "alerts_real": 0.562,
+      "false_alarms_per_100_normal": 16.0
+    },
+    "all_vehicle_combined": {
+      "auc": 0.931,
+      "caught": 0.859,
+      "alerts_real": 0.613,
+      "false_alarms_per_100_normal": 13.2
+    }
+  }
+}

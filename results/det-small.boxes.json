@@ -1,0 +1,98 @@
+{
+  "india": {
+    "photos": 1163,
+    "potholes": 201,
+    "box_ap50": 0.32582759857177734,
+    "score_cutoff_0.3": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "19/51 (37%)",
+        "medium (0.8-2%)": "36/77 (47%)",
+        "large (>2%)": "35/73 (48%)"
+      },
+      "found_total": "90/201",
+      "boxes_per_100_clean_photos": 10.0
+    },
+    "score_cutoff_0.5": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "15/51 (29%)",
+        "medium (0.8-2%)": "29/77 (38%)",
+        "large (>2%)": "19/73 (26%)"
+      },
+      "found_total": "63/201",
+      "boxes_per_100_clean_photos": 5.8
+    },
+    "score_cutoff_0.7": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "9/51 (18%)",
+        "medium (0.8-2%)": "19/77 (25%)",
+        "large (>2%)": "15/73 (21%)"
+      },
+      "found_total": "43/201",
+      "boxes_per_100_clean_photos": 3.0
+    }
+  },
+  "japan": {
+    "photos": 1599,
+    "potholes": 332,
+    "box_ap50": 0.5877300500869751,
+    "score_cutoff_0.3": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "136/233 (58%)",
+        "medium (0.8-2%)": "46/66 (70%)",
+        "large (>2%)": "19/33 (58%)"
+      },
+      "found_total": "201/332",
+      "boxes_per_100_clean_photos": 4.1
+    },
+    "score_cutoff_0.5": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "112/233 (48%)",
+        "medium (0.8-2%)": "45/66 (68%)",
+        "large (>2%)": "18/33 (55%)"
+      },
+      "found_total": "175/332",
+      "boxes_per_100_clean_photos": 1.7
+    },
+    "score_cutoff_0.7": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "81/233 (35%)",
+        "medium (0.8-2%)": "34/66 (52%)",
+        "large (>2%)": "16/33 (48%)"
+      },
+      "found_total": "131/332",
+      "boxes_per_100_clean_photos": 0.5
+    }
+  },
+  "india_bharat": {
+    "photos": 639,
+    "potholes": 494,
+    "box_ap50": 0.05680344998836517,
+    "score_cutoff_0.3": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "21/408 (5%)",
+        "medium (0.8-2%)": "12/52 (23%)",
+        "large (>2%)": "5/34 (15%)"
+      },
+      "found_total": "38/494",
+      "boxes_per_100_clean_photos": 0.4
+    },
+    "score_cutoff_0.5": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "7/408 (2%)",
+        "medium (0.8-2%)": "7/52 (13%)",
+        "large (>2%)": "4/34 (12%)"
+      },
+      "found_total": "18/494",
+      "boxes_per_100_clean_photos": 0.2
+    },
+    "score_cutoff_0.7": {
+      "found_by_size": {
+        "small (<0.8% of frame)": "6/408 (1%)",
+        "medium (0.8-2%)": "4/52 (8%)",
+        "large (>2%)": "2/34 (6%)"
+      },
+      "found_total": "12/494",
+      "boxes_per_100_clean_photos": 0.0
+    }
+  }
+}

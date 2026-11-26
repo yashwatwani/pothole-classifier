@@ -6,6 +6,7 @@ reported on test. Needs results/{v4-384,detector}{.val,}.json from scripts/eval.
 
   python scripts/combine_vehicle.py --recall 0.85
 Writes models/vehicle.json, which predict.py and serve.py read.
+  python scripts/combine_vehicle.py --detector det-small  # try another detector; writes results/vehicle.det-small.json only
 """
 import argparse, json, math, sys
 from pathlib import Path
@@ -22,11 +23,12 @@ def load(name, split):
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--recall", type=float, default=0.85)
+ap.add_argument("--detector", default="detector")
 a = ap.parse_args()
 
 vehicle = lambda p: any(f"/{s}__" in p for s in ("miia", "rdd_india", "rdd_japan", "bharat"))
 cls = {s: load("v4-384", s) for s in ("val", "test")}
-det = {s: load("detector", s) for s in ("val", "test")}
+det = {s: load(a.detector, s) for s in ("val", "test")}
 
 val = [(cls["val"][p][0], max(cls["val"][p][1], det["val"][p][1])) for p in cls["val"] if vehicle(p)]
 pos = sorted((s for y, s in val if y), reverse=True)
@@ -45,5 +47,5 @@ for label, keep in (("india", lambda p: "/rdd_india__" in p), ("india_bharat", l
         report["test"][f"{label}_{name}"] = {"auc": round(auc(ys, ps), 3), "caught": round(s["recall"], 3), "alerts_real": round(s["precision"], 3),
                                              "false_alarms_per_100_normal": round(100 * c["fp"] / (c["fp"] + c["tn"]), 1)}
 
-(ROOT / "models/vehicle.json").write_text(json.dumps(report, indent=2))
+(ROOT / ("models/vehicle.json" if a.detector == "detector" else f"results/vehicle.{a.detector}.json")).write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=2))

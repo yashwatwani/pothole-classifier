@@ -1,6 +1,7 @@
 """Score the pothole detector on the RDD2022 India and Japan and BharatPotHole test photos: are the boxes in the right place?
 
-  python scripts/eval_detector.py
+  python scripts/eval_detector.py            # shipped detector
+  python scripts/eval_detector.py det-small  # another trained detector -> results/det-small.boxes.json
 Per dataset: box AP@0.5, plus the share of potholes found (a box with IoU >= 0.5 scoring at least
 the cutoff) by pothole size, and how many boxes it draws on photos without potholes.
 Writes results/detector.boxes.json. (Photo-level scores: python scripts/eval.py detector)
@@ -19,7 +20,8 @@ from train_detector import average_precision, box_rows, load_photo, pothole_boxe
 
 SIZES = {"small (<0.8% of frame)": (0, 0.008), "medium (0.8-2%)": (0.008, 0.02), "large (>2%)": (0.02, 1)}
 
-detect = detector.load("mps" if torch.backends.mps.is_available() else "cpu")
+NAME = sys.argv[1] if len(sys.argv) > 1 else None
+detect = detector.load("mps" if torch.backends.mps.is_available() else "cpu", NAME)
 
 
 def evaluate(rows):
@@ -55,5 +57,5 @@ def evaluate(rows):
 
 
 report = {name: evaluate(box_rows("test", (source,))) for name, source in (("india", "rdd_india"), ("japan", "rdd_japan"), ("india_bharat", "bharat"))}
-(ROOT / "results/detector.boxes.json").write_text(json.dumps(report, indent=2))
+(ROOT / f"results/{NAME or 'detector'}.boxes.json").write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=2))
