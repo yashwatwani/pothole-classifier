@@ -105,6 +105,13 @@ frames come from the same pothole-filled videos.
 The trade-off is still steep on Indian footage: catching 90% of potholes means flagging 33 per 100 normal Indian
 photos and 70 per 100 normal dashcam-video frames (Japanese photos: 7 per 100).
 
+**Video smoothing.** In video, a frame counts as a pothole only when the average score of it and the frames just
+before and after (at 2 frames/s) passes the vehicle cutoff, so one-frame flickers such as headlight glare drop out.
+On three Indian dashcam drives judged by eye (not part of the test set), this cut alerts from 8.9 to 5.7 per minute
+on a Bengaluru night drive, from 3.0 to 1.5 on a Madhya Pradesh night drive, and from 3.7 to 3.5 on a Bengaluru day
+drive. Of 19 hand-labelled night pothole frames, 13 alerted before and 11 after, and every stretch of broken road
+that alerted before still did. Plain night frames flagged fell from 20 to 10 of 132. Photo scores are unchanged.
+
 ### Robustness (classifier AUC, `scripts/robustness.py`)
 
 | Condition | Handheld v3 → v4 | Vehicle v3 → v4 |
@@ -192,7 +199,7 @@ results/                    eval outputs
 
 - **Night and low light** are the main weakness (vehicle AUC 0.74 when darkened and noisy). It needs real night-time training photos; the open "night" sets found so far were either non-commercial or software-darkened.
 - **Small, distant potholes from Indian vehicles.** About 2 in 3 Indian potholes don't get a correctly placed box, and the detector finds almost none in dashcam video, where potholes are tiny in the frame. Fixing that needs a detector set up for small objects (smaller anchor boxes, larger input), not just more data. Training longer (24 epochs) scored lower on validation (AP 0.450 vs 0.465).
-- **More false alarms on Indian footage.** At the default vehicle cutoff, 13.5 per 100 normal Indian photos and 42 per 100 normal dashcam-video frames get flagged.
+- **More false alarms on Indian footage.** At the default vehicle cutoff, 13.5 per 100 normal Indian photos and 42 per 100 normal dashcam-video frames get flagged. Video smoothing (above) helps, but a Bengaluru night drive still gives about 6 alerts a minute, most of them false.
 - **The detector only knows Indian and Japanese vehicle footage.** Handheld mode doesn't use it.
 - **Heavy video compression** costs accuracy (vehicle AUC 0.84 at JPEG quality 15). Upload frames at a reasonable quality.
 - **Few handheld test photos** (89, of which 30 are pothole-free), so handheld numbers, especially false alarms, are less certain than vehicle ones. The Pune photos add catch-rate evidence but no false-alarm evidence.

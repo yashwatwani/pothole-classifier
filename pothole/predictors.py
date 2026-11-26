@@ -132,6 +132,7 @@ def load_camera_models():
             boxes = [{"score": round(s, 3), "box": b} for s, b in found if s >= cut["vehicle"]]
         return {"pothole": p >= cut[camera], "probability": round(p, 4), "camera": camera, "boxes": boxes}
 
+    analyze.cutoffs = cut  # predict.py's video mode compares 3-frame averages with the vehicle cutoff
     return analyze
 
 

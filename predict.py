@@ -3,7 +3,7 @@
   python predict.py photo.jpg                       # phone photo (handheld: classifier)
   python predict.py folder/ --json
   python predict.py frame.jpg --camera vehicle      # vehicle: classifier + detector, with boxes
-  python predict.py dashcam.mp4                     # video: vehicle mode, 2 frames/s, pothole events
+  python predict.py dashcam.mp4                     # video: vehicle mode, 2 frames/s, 3-frame average, pothole events
   python predict.py dashcam.mp4 --draw out/         # also save each event's best frame with boxes drawn
 Cutoffs come from models/v4-mnv3-384.thresholds.json (handheld) and models/vehicle.json (vehicle).
 """
@@ -48,14 +48,17 @@ def draw(img, result, out_path):
 
 
 def video_events(path, analyze, fps, gap=1.5):
-    """Group pothole frames less than `gap` seconds apart into one event; keep each event's best frame."""
-    events, n = [], 0
-    for t, img in frames(path, fps):
-        n += 1
-        r = analyze(img, "vehicle")
-        if not r["pothole"]:
-            continue
-        p = r["probability"]
+    """A frame counts as a pothole when the average score of it and the frames just before and after
+    passes the vehicle cutoff, so one-frame flickers (glare, a lit patch of road) drop out. Pothole frames
+    less than `gap` seconds apart are grouped into one event; each event keeps its best frame."""
+    cut = analyze.cutoffs["vehicle"]
+    events, n, buf = [], 0, [None]
+
+    def add(prev, cur, nxt):
+        t, img, r = cur
+        p = (r["probability"] + sum(f[2]["probability"] for f in (prev, nxt) if f)) / 3
+        if p < cut:
+            return
         if events and t - events[-1]["end_s"] <= gap:
             e = events[-1]
             e["end_s"], e["frames"] = t, e["frames"] + 1
@@ -64,6 +67,15 @@ def video_events(path, analyze, fps, gap=1.5):
         else:
             events.append({"start_s": t, "end_s": t, "peak_s": t, "peak_probability": p, "frames": 1,
                            "boxes": r["boxes"], "_img": img, "_r": r})
+
+    for t, img in frames(path, fps):  # score each frame once its next frame is in
+        n += 1
+        buf.append((t, img, analyze(img, "vehicle")))
+        if len(buf) == 3:
+            add(*buf)
+            buf.pop(0)
+    if len(buf) == 2:
+        add(buf[0], buf[1], None)
     return events, n
 
 
